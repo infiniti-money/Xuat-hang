@@ -118,6 +118,10 @@ public static class AutoUpdater
     internal static bool CanAppend(HttpStatusCode status,long offset,long? rangeStart) =>
         offset>0 && status==HttpStatusCode.PartialContent && rangeStart==offset;
 
+    // A negative previous sample means progress has not been shown yet.
+    internal static bool ShouldReportDownloadProgress(int percent,int previousPercent) =>
+        percent>=0 && (previousPercent<0 || percent/5!=previousPercent/5);
+
     private static async Task DownloadInstallerAsync(Uri uri,string destination,CancellationToken cancellationToken)
     {
         const long maximum=512L*1024*1024;
@@ -153,7 +157,7 @@ public static class AutoUpdater
             if(total>maximum)throw new InvalidDataException("Bản cập nhật vượt dung lượng cho phép.");
             await output.WriteAsync(buffer.AsMemory(0,read),cancellationToken);
             int percent=expectedTotal>0?(int)Math.Min(100,total*100/expectedTotal):-1;
-            if(percent>=0 && percent/5!=previousPercent/5)
+            if(ShouldReportDownloadProgress(percent,previousPercent))
             {
                 previousPercent=percent;
                 UpdateProgress?.Invoke("Đang tải cập nhật: "+percent+"% ("+
