@@ -54,6 +54,14 @@ public static class UpdaterDiagnostics
               !AutoUpdater.CanAppend(System.Net.HttpStatusCode.PartialContent,200,100) &&
               !AutoUpdater.CanAppend(System.Net.HttpStatusCode.PartialContent,0,0),
             "Ignored or mismatched HTTP Range never appends incorrect data");
+        Check(AutoUpdater.ShouldReportDownloadProgress(1,-1) &&
+              AutoUpdater.ShouldReportDownloadProgress(60,-1),
+            "First measured progress is shown for both a new download and a resumed download");
+        Check(!AutoUpdater.ShouldReportDownloadProgress(-1,-1) &&
+              !AutoUpdater.ShouldReportDownloadProgress(4,1) &&
+              AutoUpdater.ShouldReportDownloadProgress(5,4) &&
+              AutoUpdater.ShouldReportDownloadProgress(100,99),
+            "Unknown size stays quiet and measured progress respects five-percent boundaries");
         var cache=Path.Combine(Path.GetTempPath(),"hisa-cached-setup-test-"+Guid.NewGuid().ToString("N")+".exe");
         try
         {
