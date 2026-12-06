@@ -122,18 +122,22 @@ public static class AutoUpdater
     internal static bool ShouldReportDownloadProgress(int percent,int previousPercent) =>
         percent>=0 && (previousPercent<0 || percent/5!=previousPercent/5);
 
-    private static async Task DownloadInstallerAsync(Uri uri,string destination,CancellationToken cancellationToken)
+    private static Task DownloadInstallerAsync(Uri uri,string destination,CancellationToken cancellationToken) =>
+        DownloadInstallerAsync(Http,uri,destination,cancellationToken,message=>UpdateProgress?.Invoke(message));
+
+    internal static async Task DownloadInstallerAsync(HttpClient client,Uri uri,string destination,
+        CancellationToken cancellationToken,Action<string>? reportProgress)
     {
         const long maximum=512L*1024*1024;
         long offset=File.Exists(destination)?new FileInfo(destination).Length:0;
         if(offset>maximum) {File.Delete(destination);offset=0;}
         using var request=new HttpRequestMessage(HttpMethod.Get,uri);
         if(offset>0)request.Headers.Range=new System.Net.Http.Headers.RangeHeaderValue(offset,null);
-        using var response=await Http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancellationToken);
+        using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,cancellationToken);
         if(offset>0 && response.StatusCode==HttpStatusCode.RequestedRangeNotSatisfiable)
         {
             File.Delete(destination);
-            await DownloadInstallerAsync(uri,destination,cancellationToken);
+            await DownloadInstallerAsync(client,uri,destination,cancellationToken,reportProgress);
             return;
         }
         response.EnsureSuccessStatusCode();
@@ -160,7 +164,7 @@ public static class AutoUpdater
             if(ShouldReportDownloadProgress(percent,previousPercent))
             {
                 previousPercent=percent;
-                UpdateProgress?.Invoke("Đang tải cập nhật: "+percent+"% ("+
+                reportProgress?.Invoke("Đang tải cập nhật: "+percent+"% ("+
                     (total/1048576)+" MB / "+(expectedTotal/1048576)+" MB)");
             }
         }
