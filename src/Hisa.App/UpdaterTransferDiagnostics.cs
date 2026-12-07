@@ -42,6 +42,26 @@ internal static class UpdaterTransferDiagnostics
         }
         try
         {
+            fake.Steps.Enqueue((null,()=>{
+                var response=new HttpResponseMessage(HttpStatusCode.OK){Content=new StreamContent(new StalledRead(data[..60]))};
+                response.Content.Headers.ContentLength=100;
+                return response;
+            }));
+            using(var guard=new CancellationTokenSource(TimeSpan.FromSeconds(4)))
+            {
+                try
+                {
+                    await AutoUpdater.DownloadInstallerAsync(client,new Uri("https://fixture.invalid/setup"),file,
+                        guard.Token,progress.Add,TimeSpan.FromMilliseconds(80));
+                    throw new InvalidOperationException("Expected idle timeout");
+                }
+                catch(IOException ex) when (ex.Message.Contains("không nhận thêm dữ liệu")) { }
+            }
+            Check(IsPartial() && progress.Any(s=>s.Contains("60%")),"Luồng dừng ở 60% thoát chờ và giữ phần tải dở");
+            Add(60,HttpStatusCode.PartialContent,data[60..],40,60);
+            await Pull();
+            Check(HashMatches(),"Thử lại sau đứng tải dùng HTTP 206, khớp SHA-256");
+            File.Delete(file);
             Add(null,HttpStatusCode.OK,data[..60],100);
             await Reject<IOException>();
             Check(IsPartial() && progress.Any(s=>s.Contains("60%")),"Tải hụt ở 60% giữ phần tải dở");
@@ -63,6 +83,16 @@ internal static class UpdaterTransferDiagnostics
             return checks;
         }
         finally {if(File.Exists(file))File.Delete(file);}
+    }
+
+    private sealed class StalledRead(byte[] first):MemoryStream(first)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer,CancellationToken cancellationToken=default)
+        {
+            if(Position<Length)return await base.ReadAsync(buffer,cancellationToken);
+            await Task.Delay(Timeout.Infinite,cancellationToken);
+            return 0;
+        }
     }
 
     private sealed class Fixture:HttpMessageHandler

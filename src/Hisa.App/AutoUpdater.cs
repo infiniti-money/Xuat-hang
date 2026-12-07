@@ -126,7 +126,7 @@ public static class AutoUpdater
         DownloadInstallerAsync(Http,uri,destination,cancellationToken,message=>UpdateProgress?.Invoke(message));
 
     internal static async Task DownloadInstallerAsync(HttpClient client,Uri uri,string destination,
-        CancellationToken cancellationToken,Action<string>? reportProgress)
+        CancellationToken cancellationToken,Action<string>? reportProgress,TimeSpan? idleTimeout=null)
     {
         const long maximum=512L*1024*1024;
         long offset=File.Exists(destination)?new FileInfo(destination).Length:0;
@@ -137,7 +137,7 @@ public static class AutoUpdater
         if(offset>0 && response.StatusCode==HttpStatusCode.RequestedRangeNotSatisfiable)
         {
             File.Delete(destination);
-            await DownloadInstallerAsync(client,uri,destination,cancellationToken,reportProgress);
+            await DownloadInstallerAsync(client,uri,destination,cancellationToken,reportProgress,idleTimeout);
             return;
         }
         response.EnsureSuccessStatusCode();
@@ -155,8 +155,14 @@ public static class AutoUpdater
         long total=offset;
         int previousPercent=-1;
         int read;
-        while((read=await input.ReadAsync(buffer,cancellationToken))>0)
+        while(true)
         {
+            using var idle=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            idle.CancelAfter(idleTimeout ?? TimeSpan.FromSeconds(30));
+            try { read=await input.ReadAsync(buffer,idle.Token); }
+            catch(OperationCanceledException) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            { throw new IOException("Tải cập nhật không nhận thêm dữ liệu; HISA đã giữ phần tải dở để thử lại."); }
+            if(read==0)break;
             total+=read;
             if(total>maximum)throw new InvalidDataException("Bản cập nhật vượt dung lượng cho phép.");
             await output.WriteAsync(buffer.AsMemory(0,read),cancellationToken);
