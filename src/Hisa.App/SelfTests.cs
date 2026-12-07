@@ -200,6 +200,7 @@ public static class SelfTests
             result.Checks.AddRange(await SlipStateDiagnostics.RunAsync());
             result.Checks.AddRange(InfoDiagnostics.Run());
             result.Checks.AddRange(UpdaterDiagnostics.Run());
+            result.Checks.AddRange(await UpdaterTransferDiagnostics.RunAsync());
             result.Checks.AddRange(await UiWorkflowDiagnostics.RunAsync());
             result.Checks.AddRange(await MotorSerialDiagnostics.RunAsync());
             result.Checks.AddRange(MotorSerialAutoFillDiagnostics.Run());
