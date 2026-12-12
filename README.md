@@ -1,3 +1,79 @@
+# HISA Xuất hàng · Quản lý kho Windows
+
+![Logo HISA](src/Hisa.App/Assets/hisa-logo.jpg)
+
+**HISA Xuất hàng** là ứng dụng Windows x64 theo dõi cont/kiện, lịch nhập–xuất, xuất/bàn giao, vật tư theo hợp đồng và tiến độ máy kéo. Ứng dụng dùng C# / WPF trên .NET 10, đọc workbook Excel bằng ClosedXML và có trợ lý Mây Mây theo quyền người dùng.
+
+[Tải v1.9.53](https://github.com/infiniti-money/Xuat-hang/releases/tag/v1.9.53) · [Ghi chú các bản phát hành](RELEASE_NOTES.md) · [Nghiệm thu Windows 11](WINDOWS11_UAT.md) · [Nghiệm thu máy kéo](MOTOR_SERIAL_UAT.md)
+
+## Mục lục
+
+- [Cài đặt và cập nhật](#cài-đặt-và-cập-nhật)
+- [Điều hướng và công việc hàng ngày](#điều-hướng-và-công-việc-hàng-ngày)
+- [Dữ liệu và an toàn Excel](#dữ-liệu-và-an-toàn-excel)
+- [Kiến trúc và kiểm thử](#kiến-trúc-và-kiểm-thử)
+- [Ảnh giao diện](#ảnh-giao-diện)
+- [Nhật ký tính năng cũ](#nhật-ký-tính-năng-cũ)
+
+## Cài đặt và cập nhật
+
+1. Tải `HISA-Kho-Vat-Tu-1.9.53-Setup.exe` và tệp `.exe.sha256` cùng release. Đối chiếu với `Get-FileHash -Algorithm SHA256 <tệp>`. ZIP x64 và checksum ZIP có sẵn ở cùng release.
+2. Trước khi cài đè, sao lưu từ ứng dụng và lưu một bản sao riêng của các workbook đang kết nối. Cài ứng dụng không tự sửa workbook sản xuất.
+3. Chạy bộ cài trên Windows x64 và mở HISA. Tại cấu hình nguồn dữ liệu, chọn đúng thư mục Kho HISA; kiểm file Excel nào được nhận và đóng các workbook đang mở trước khi thử nghiệp vụ ghi.
+4. Để nâng cấp, dùng **↑ Cập nhật**. Ứng dụng xác minh tệp tải trước khi hỏi cho phép đóng HISA để cài; nếu chưa tiện thì từ chối và tiếp tục làm việc. Có thể tải bằng GitHub Releases nếu cập nhật trong app không thành công.
+
+## Điều hướng và công việc hàng ngày
+
+| Nhóm màn hình | Việc thực hiện | Điểm kiểm soát |
+| --- | --- | --- |
+| Nguồn dữ liệu / Tổng hợp | Kiểm liên kết workbook và lọc theo công trình, đơn vị, số HĐ | Kiểm dữ liệu trùng giữa công trình trước khi lập phiếu. |
+| Container / kiện Hưng Yên | Xem kế hoạch, kiểm kiện và số lượng trước khi xác nhận hàng về | Kế hoạch chưa phải chứng từ nhập thực tế. |
+| Ảnh Zalo / lịch nhập–xuất | Nhận diện danh sách, đối chiếu hợp đồng và chọn các dòng liên quan | Tích chọn không tự ghi nhập/xuất. |
+| Phiếu xuất hoặc bàn giao | Soạn phiếu **Chờ xuất**, đối chiếu từng máy/serial, xem trước/in; xác nhận **Đã xuất/Đã bàn giao** khi giao thật | Phiếu chờ không ghi ngày bàn giao vào Excel. |
+| Máy kéo gia công tại Hưng Yên / Lịch làm máy kéo | Lọc theo công trình, HĐ, serial và trạng thái; kiểm lại nguồn Excel | Chỉ ghi chính xác máy đã đối chiếu; nếu không khớp thì dừng. |
+| Trợ lý Mây Mây / Cấu hình | Hỏi thông tin, đề xuất nháp; cấu hình giọng nói và quyền riêng | Không tự mở micro, xác nhận phiếu, hay ghi Excel. |
+| Sao lưu / phục hồi | Xem trước dữ liệu, giữ bản sao và phục hồi khi đã kiểm tra đích | Phiên bản 1.9.53 chặn hai tệp nguồn trùng đích, kiểm checksum sau giải nén ZIP V2. |
+
+**Lập phiếu xuất:** chọn đúng HĐ và công trình → đối chiếu cont/kiện → mở nháp Chờ xuất → kiểm model, số lượng và serial → xem trước → xác nhận theo thời điểm xuất thực tế → đối chiếu chứng từ và workbook.
+
+## Dữ liệu và an toàn Excel
+
+- `MÁY KÉO.xlsx`: xác định dòng theo HĐ và công trình; đọc serial cột I. Nếu nhiều công trình T1/T2, chọn đúng công trình. Chỉ đề nghị ghi serial mới vào ô I trống sau khi đối chiếu và xác nhận.
+- Cột K ghi ngày bàn giao thực tế khi phiếu đã xác nhận Đã xuất/Đã bàn giao. Không lấy ngày từ kế hoạch. Nếu sai số lượng, trùng serial hoặc dòng không xác định duy nhất, không đoán dữ liệu.
+- Đóng Excel trước khi lưu nguồn, giữ bản sao, kiểm serial/công thức/ngày bàn giao sau thử và giữ nguyên workbook gốc để quay lui.
+- Gemini API Key nằm ở Windows Credential Manager, không đưa vào cấu hình, workbook, ZIP hoặc ảnh. Quyền thu micro và quyền chia sẻ tóm tắt kho khác nhau. Chỉ gửi tóm tắt giới hạn khi được cho phép, không dùng file kho thật để tái hiện lỗi công khai.
+
+## Kiến trúc và kiểm thử
+
+```mermaid
+flowchart LR
+  UI["Giao diện WPF Windows"] --> Flow["Điều phối cont, lịch, phiếu và bàn giao"]
+  Flow --> XL["Workbook Excel · kiểm và sao lưu trước ghi"]
+  Flow --> Files["Phiếu, nhật ký, mẫu in và hồ sơ sao lưu"]
+  UI --> AI["Mây Mây · đề xuất nháp"]
+  AI -. "Tóm tắt khi có quyền" .-> Gemini["Gemini API"]
+```
+
+Cần Windows x64 và .NET 10 SDK để phát triển. Từ thư mục repo:
+
+```powershell
+dotnet run --project src/Hisa.App/Hisa.App.csproj
+./BUILD.ps1
+```
+
+- `src/Hisa.App/` chứa UI, nghiệp vụ, Excel và in; [installer](installer/Hisa.iss) mô tả bộ cài Inno Setup tiếng Việt.
+- [CI Windows](.github/workflows/windows-release.yml) biên dịch với cảnh báo là lỗi, chạy `--self-test`, thử cài mới/cài đè, kiểm ZIP và SHA-256. PR chỉ kiểm/đóng gói; nhánh `main` có bước phát hành riêng bị ràng buộc điều kiện và phiên bản. Không coi build thử là phát hành.
+- Xem [báo cáo audit](AUDIT_REPORT.md) và [kiểm máy kéo](MOTOR_SERIAL_UAT.md). Workbook giả lập không thay thế nghiệm thu bản sao Excel thật, máy in A4, micro/loa và DPI Windows.
+- Khi lỗi, ghi phiên bản, tên màn hình, trạng thái phiếu và bước tái hiện bằng mã HĐ/serial mẫu. Không kèm dữ liệu khách, token, file Excel hoặc ảnh Zalo thật.
+
+## Ảnh giao diện
+
+Logo phía trên không phải ảnh chụp. Chưa có album giao diện QA xác minh trong cây mã nguồn hiện tại. Nên chụp từ bản chạy Windows có dữ liệu mẫu: Tổng hợp, Container, Phiếu chờ, xem trước phiếu, Lịch làm máy kéo, Sao lưu và Cấu hình Mây Mây đã ẩn trường bí mật. Ghi phiên bản và DPI từng ảnh.
+
+## Nhật ký tính năng cũ
+
+Các mục sau giữ lịch sử của README trước. Mô tả từng phiên bản cũ không thay thế [ghi chú mới nhất](RELEASE_NOTES.md), đặc biệt là điều kiện xử lý serial còn thiếu.
+
 ## HISA v1.9.32 — Serial máy kéo nhập tay ghi ngược MÁY KÉO.xlsx
 
 - Khi lập hoặc in phiếu xuất/bàn giao, HISA **tự tra serial từ MÁY KÉO.xlsx theo HĐ, công trình, đơn vị, model và số máy**. Nếu không tìm thấy đủ serial, ứng dụng **thông báo số máy thiếu** và mở bảng cho người vận hành **nhập serial tay**.
